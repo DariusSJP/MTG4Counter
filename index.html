@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>MTG Life Counter — Phone</title>
+  <style>
+    :root{
+      --ui-height:48px;
+      --gap:6px;
+      --font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial;
+    }
+    html,body{height:100%;margin:0;font-family:var(--font-family);background:#111;color:#fff}
+    .app{height:100vh;display:flex;flex-direction:column;overflow:hidden}
+    .topbar{height:var(--ui-height);display:flex;align-items:center;gap:8px;padding:6px;background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));}
+    .topbar .left{display:flex;align-items:center;gap:8px}
+    .btn,button{appearance:none;border:0;background:rgba(255,255,255,0.06);color:inherit;padding:8px 10px;border-radius:10px;font-size:14px}
+    .btn:hover{background:rgba(255,255,255,0.09)}
+    .small{font-size:13px;padding:6px 8px}
+    input[type=number]{width:56px;padding:6px;border-radius:8px;border:0;background:rgba(0,0,0,0.2);color:inherit}
+    .grid{flex:1;display:grid;grid-template-rows:repeat(var(--players),1fr);gap:var(--gap);padding:var(--gap)}
+    .player{display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:16px;position:relative;touch-action:none}
+    .name{position:absolute;left:12px;top:8px;font-weight:600;font-size:14px;opacity:0.95}
+    .life{font-size:min(10vw,72px);font-weight:700;line-height:0.9}
+    .controls{display:flex;gap:8px;margin-top:8px}
+    .bigbtn{font-size:22px;padding:12px 18px;border-radius:12px}
+    .secondary{opacity:0.9;font-size:13px}
+    .player .meta{position:absolute;right:10px;top:8px;display:flex;gap:6px;align-items:center}
+    .color-dot{width:18px;height:18px;border-radius:50%;border:2px solid rgba(0,0,0,0.2)}
+    .player,button{user-select:none}
+    @media (max-width:420px){
+      .topbar{height:44px}
+      .name{font-size:13px}
+      .bigbtn{font-size:20px;padding:10px 14px}
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <div class="topbar">
+      <div class="left">
+        <label for="playerCount">Players</label>
+        <input id="playerCount" type="number" min="2" max="8" step="1" value="4" />
+        <button id="addPlayer" class="btn small">+ Player</button>
+        <button id="removePlayer" class="btn small">- Player</button>
+      </div>
+      <div style="margin-left:auto;display:flex;gap:8px">
+        <button id="resetBtn" class="btn small">Reset</button>
+        <button id="invertBtn" class="btn small">Flip</button>
+      </div>
+    </div>
+    <div id="grid" class="grid" style="--players:4"></div>
+  </div>
+  <script>
+    const PALETTE = ['#FF6B6B','#4D96FF','#FFD93D','#6BFFB8','#C084FC','#FF8C42','#6EE7B7','#9AD3FF'];
+    const DEFAULT_LIFE = 40;
+    const gridEl = document.getElementById('grid');
+    const playerCountInput = document.getElementById('playerCount');
+    const resetBtn = document.getElementById('resetBtn');
+    const invertBtn = document.getElementById('invertBtn');
+    const addBtn = document.getElementById('addPlayer');
+    const removeBtn = document.getElementById('removePlayer');
+    const STORAGE_KEY = 'mtg_lifecounter_v1';
+    let state = loadState() || {players:4,lives:[],names:[]};
+    function ensureState(n){while(state.lives.length<n)state.lives.push(DEFAULT_LIFE);while(state.names.length<n)state.names.push('P'+(state.names.length+1));state.players=n;}
+    ensureState(state.players); playerCountInput.value = state.players; render();
+    playerCountInput.addEventListener('change',e=>{let n=parseInt(e.target.value)||4;n=Math.max(2,Math.min(8,n));setPlayers(n);});
+    addBtn.addEventListener('click',()=>setPlayers(Math.min(8,state.players+1)));
+    removeBtn.addEventListener('click',()=>setPlayers(Math.max(2,state.players-1)));
+    resetBtn.addEventListener('click',()=>{if(!confirm('Reset all life totals to '+DEFAULT_LIFE+'?'))return;state.lives=Array(state.players).fill(DEFAULT_LIFE);saveState();render();});
+    invertBtn.addEventListener('click',()=>{state.lives.reverse();state.names.reverse();saveState();render();});
+    function setPlayers(n){ensureState(n);state.players=n;state.lives=state.lives.slice(0,n);state.names=state.names.slice(0,n);playerCountInput.value=n;document.documentElement.style.setProperty('--players',n);saveState();render();}
+    function render(){gridEl.innerHTML='';document.documentElement.style.setProperty('--players',state.players);for(let i=0;i<state.players;i++){const cell=document.createElement('div');cell.className='player';const color=PALETTE[i%PALETTE.length];cell.style.background=`linear-gradient(180deg, ${hexToRgba(color,0.16)}, ${hexToRgba(color,0.08)})`;cell.style.border=`2px solid ${hexToRgba(color,0.28)}`;cell.style.color=getContrastColor(color);const nameEl=document.createElement('div');nameEl.className='name';nameEl.textContent=state.names[i]||('P'+(i+1));const meta=document.createElement('div');meta.className='meta';const dot=document.createElement('div');dot.className='color-dot';dot.style.background=color;meta.appendChild(dot);const lifeEl=document.createElement('div');lifeEl.className='life';lifeEl.textContent=state.lives[i]||DEFAULT_LIFE;const controls=document.createElement('div');controls.className='controls';const minus=document.createElement('button');minus.className='btn bigbtn';minus.textContent='−';const plus=document.createElement('button');plus.className='btn bigbtn';plus.textContent='+';const minus5=document.createElement('button');minus5.className='btn secondary small';minus5.textContent='-5';const plus5=document.createElement('button');plus5.className='btn secondary small';plus5.textContent='+5';controls.appendChild(minus);controls.appendChild(plus);const smalls=document.createElement('div');smalls.style.display='flex';smalls.style.gap='6px';smalls.style.marginTop='8px';smalls.appendChild(minus5);smalls.appendChild(plus5);nameEl.addEventListener('click',()=>{const newName=prompt('Player name',state.names[i]||('P'+(i+1)));if(newName!=null){state.names[i]=newName.trim()||('P'+(i+1));saveState();render();}});plus.addEventListener('click',()=>changeLife(i,+1));minus.addEventListener('click',()=>changeLife(i,-1));plus5.addEventListener('click',()=>changeLife(i,+5));minus5.addEventListener('click',()=>changeLife(i,-5));let startY=null;cell.addEventListener('touchstart',e=>{startY=e.touches[0].clientY;});cell.addEventListener('touchend',e=>{if(startY===null)return;const endY=e.changedTouches[0].clientY;const dy=startY-endY;if(Math.abs(dy)>40){const steps=Math.round(dy/40);changeLife(i,steps);}startY=null;});let lastTap=0;cell.addEventListener('click',()=>{const now=Date.now();if(now-lastTap<350){state.lives[i]=20;saveState();render();}lastTap=now;});cell.appendChild(nameEl);cell.appendChild(meta);cell.appendChild(lifeEl);cell.appendChild(controls);cell.appendChild(smalls);gridEl.appendChild(cell);}}
+    function changeLife(i,delta){state.lives[i]=(state.lives[i]||0)+delta;saveState();render();}
+    function saveState(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(e){}}
+    function loadState(){try{const raw=localStorage.getItem(STORAGE_KEY);return raw?JSON.parse(raw):null;}catch(e){return null}}
+    function hexToRgba(hex,a){const c=hex.replace('#','');const r=parseInt(c.substring(0,2),16);const g=parseInt(c.substring(2,4),16);const b=parseInt(c.substring(4,6),16);return `rgba(${r},${g},${b},${a})`;}
+    function getContrastColor(hex){const c=hex.replace('#','');const r=parseInt(c.substring(0,2),16);const g=parseInt(c.substring(2,4),16);const b=parseInt(c.substring(4,6),16);const yiq=((r*299)+(g*587)+(b*114))/1000;return yiq>=128?'#000':'#fff';}
+    document.documentElement.style.setProperty('--players',state.players);
+  </script>
+</body>
+</html>
